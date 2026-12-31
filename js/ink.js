@@ -30,18 +30,20 @@ window.Ink = function (cv, reduce) {
     'float ring=exp(-pow(rg-.6,2.)*2.5)*step(.0001,wake)*step(wake,.999);col+=L*ring*.55*(1.-smoothstep(.2*S,.5*S,q));' +
     'O=vec4(col,1.);}';
   function sh(ty, src) { var o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); return o; }
-  var PR = gl.createProgram(); gl.attachShader(PR, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(PR, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(PR); gl.useProgram(PR);
+  var PR, cache; function boot() {
+  cache = {}; PR = gl.createProgram(); gl.attachShader(PR, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(PR, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(PR); gl.useProgram(PR);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); var loc = gl.getAttribLocation(PR, 'a'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-  var cache = {}, U = function (n) { return n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(PR, n)); };
+  T(0, true); T(1, false); gl.uniform1i(U('s'), 0); gl.uniform1i(U('k'), 1); }
+  var U = function (n) { return n in cache ? cache[n] : (cache[n] = gl.getUniformLocation(PR, n)); };
   function T(unit, mip) { var x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, x); [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(function (w) { gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE); }); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); return x; }
-  T(0, true); T(1, false); gl.uniform1i(U('s'), 0); gl.uniform1i(U('k'), 1);
+  boot();
   var MW = 108, MH = 135, mk = document.createElement('canvas'); mk.width = MW; mk.height = MH; var mx = mk.getContext('2d', { willReadFrequently: true }), dirty = true;
   var st = { show: 0, wake: 0, life: 0, hot: 0, px: -999, py: -999, g: [0, 0], m: [0, 0], blink: -1, next: 1e9, cast: null, rect: [0, 0, 1, 1], S: 9, dpr: 1, paused: false };
   function flat(a, i, j, z) { var o = []; for (var n = 0; n < z; n++) o = o.concat(a[n] ? a[n].slice(i, j) : Array(j - i).fill(0)); return new Float32Array(o); }
   st.clear = function () { mx.globalCompositeOperation = 'source-over'; mx.fillStyle = '#000'; mx.fillRect(0, 0, MW, MH); dirty = true; };
   st.brush = function (u, v, r) { var x = u * MW, y = v * MH, q = r * MW, gr = mx.createRadialGradient(x, y, q * .35, x, y, q); gr.addColorStop(0, '#fff'); gr.addColorStop(1, '#0000'); mx.globalCompositeOperation = 'lighten'; mx.fillStyle = gr; mx.save(); mx.beginPath(); mx.arc(x, y, q, 0, 7); mx.fill(); mx.restore(); dirty = true; };
   st.covered = function () { var d = mx.getImageData(0, 0, MW, MH).data, n = 0, a = 0; for (var i = 0; i < d.length; i += 64) { a++; if (d[i] > 120) n++; } return n / a; };
-  st.set = function (img, c) {
+  var had = null; st.set = function (img, c) { had = [img, c];
     st.cast = c; gl.activeTexture(gl.TEXTURE0); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); gl.generateMipmap(gl.TEXTURE_2D);
     var x = document.createElement('canvas'); x.width = x.height = 16; st.iw = img.naturalWidth; st.ih = img.naturalHeight;
     gl.uniform1f(U('ar'), st.ih / st.iw); gl.uniform4fv(U('h'), flat(c.hair, 0, 4, 4)); gl.uniform1fv(U('ha'), flat(c.hair, 4, 5, 4)); gl.uniform4fv(U('e1'), flat(c.eyes, 0, 4, 2)); gl.uniform2fv(U('e2'), flat(c.eyes, 4, 6, 2)); gl.uniform3fv(U('ir'), flat(c.eyes, 6, 9, 2));
@@ -58,7 +60,7 @@ window.Ink = function (cv, reduce) {
   st.doBlink = function () { if (st.blink < 0) st.blink = performance.now(); };
   var look = [0, 0], wander = 0, ptr = 0; st.pointer = function (x, y) { st.px = x; st.py = y; ptr = performance.now(); };
   st.draw = function (now) {
-    var d = st.dpr, r = st.rect, c = st.cast; if (!c) return;
+    var d = st.dpr, r = st.rect, c = st.cast; if (!c || gl.isContextLost()) return;
     if (now - ptr < 3500 && ptr) { var e = c.eyes[0] || [0, 0, 0, 0, 0, 0, .5, .4]; look = [Math.max(-1, Math.min(1, (st.px - r[0] - r[2] * e[6]) / (innerWidth * .3))), Math.max(-1, Math.min(1, (st.py - r[1] - r[3] * e[7]) / (innerHeight * .4)))]; }
     else if (now > wander) { look = [Math.random() * 1.8 - .9, Math.random() * .8 - .4]; wander = now + 900 + Math.random() * 1700; }
     for (var i = 0; i < 2; i++) { st.g[i] += (look[i] - st.g[i]) * .16; st.m[i] += (look[i] - st.m[i]) * .05; }
@@ -70,5 +72,8 @@ window.Ink = function (cv, reduce) {
     gl.uniform2f(U('W'), st.port ? .1 : .16, st.port ? 1.8 : .4); gl.uniform1f(U('b'), b); gl.uniform1f(U('life'), reduce ? 0 : st.life); gl.uniform1f(U('show'), st.show); gl.uniform1f(U('wake'), st.wake); gl.uniform3fv(U('N'), c.tone || [.05, .95, 1]); gl.uniform1f(U('hot'), st.hot);
     gl.uniform2f(U('m'), st.m[0], st.m[1] * .6); gl.uniform2f(U('g'), st.g[0] * .38, st.g[1] * .2); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
+  /* الجوال أحيانًا يسحب الرسم من الصفحة: نبنيه من جديد بنفس الرسمة */
+  cv.addEventListener('webglcontextlost', function (e) { e.preventDefault(); cv.style.visibility = 'hidden'; });
+  cv.addEventListener('webglcontextrestored', function () { boot(); dirty = true; if (had) st.set(had[0], had[1]); cv.style.visibility = ''; });
   st.clear(); return st;
 };

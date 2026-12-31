@@ -36,7 +36,7 @@
     else { var i = Math.min(2, Math.floor((P - .47) / .1767)), q = c1((P - .47 - i * .1767) / .1767), m = MORE[i], prev = i ? MORE[i - 1].f : fi, a = c1((q - .08) / .4), c = c1((q - .5) / .36), up = c1(q / .08); need(i); if (q > .4) need(i + 1); /* ورقة جديدة تطلع فوق الرسمة السابقة */ if (up < 1) { pb.paint(prev, 1); pb.x.fillStyle = '#fff'; pb.x.fillRect(0, PH * (1 - up), PW, PH); } pb.raster(m.s, LINES[m.n], a, 15 * K, c >= 1 ? 0 : 1); if (a > 0 && a < 1) t = pb.tip(); pb.paint(m.f, c); if (c > 0 && c < 1) t = brush(c); step = q < .5 ? 0 : 2; }
     pen.style.opacity = t ? 1 : 0; if (t) { pen.style.left = c1(t[0] / PW) * 100 + '%'; pen.style.top = c1(t[1] / PH) * 100 + '%'; } stepEl.forEach(function (e, i) { e.classList.toggle('now', i === step); }); }
   sk.onload = fi.onload = function () { plate(reduce ? .46 : Math.max(0, lastP), true); };
-  if (!reduce) ScrollTrigger.create({ trigger: '#process', start: 'top 35%', end: 'bottom bottom', scrub: true, onUpdate: function (t) { plate(t.progress); } });
+  if (!reduce) ScrollTrigger.create({ trigger: '#process', start: 'top 95%', end: 'bottom bottom', scrub: true, onUpdate: function () { var e = $('#process'), y = e.getBoundingClientRect().top, V = innerHeight; /* الورقة تدخل الشاشة وفيها خطوط، وما تكون بيضا أبدًا */ plate(y > 0 ? .055 * Math.pow(c1(1 - y / (V * .95)), .5) : .055 + .945 * c1(-y / (e.offsetHeight - V))); } });
   plate(0, true);
   /* أقوى الرسومات: كل رسمة لحالها، واللي بعدها تطلع فوقها */
   if (!reduce) $$('#works figure').forEach(function (f, i, A) { if (A[i + 1]) G.to(f.querySelector('img'), { scale: .86, ease: 'none', scrollTrigger: { trigger: A[i + 1], start: 'top bottom', end: 'top top', scrub: true } }); });
@@ -65,4 +65,13 @@
   function msg() { var t = $('#idea').value.trim(); $('.msg').textContent = T('السلام عليكم أحمد، أبغى أطلب رسمة.', 'Hi Ahmed, I would like to request a drawing.') + (t ? T('\nالفكرة: ', '\nMy idea: ') + t : '') + (pick ? T('\nعجبني ستايل الرسمة رقم ' + pick.dataset.n + ' في موقعك.', '\nI like the style of drawing ' + pick.dataset.n + ' on your site.') : ''); } $('#idea').addEventListener('input', msg); addEventListener('lang', msg); msg();
   $('.send').onclick = function () { var t = $('.msg').textContent, ok = function () { $('.said').textContent = T('انتسخت رسالتك. الصقها لأحمد في إنستغرام.', 'Message copied. Paste it to Ahmed on Instagram.'); }, old = function () { var a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); var k = false; try { k = document.execCommand('copy'); } catch (e) { } a.remove(); k ? ok() : $('.said').textContent = T('انسخ الرسالة من فوق والصقها لأحمد.', 'Copy the message above and paste it to Ahmed.'); }; if (navigator.clipboard && isSecureContext) navigator.clipboard.writeText(t).then(ok, old); else old(); };
   addEventListener('load', function () { ScrollTrigger.refresh(); });
+  /* لف الجوال: نرجع لنفس المكان من نفس القسم */
+  (function () {
+    var spot = null, wide = innerWidth, hold = 0; function span(e) { return Math.max(1, e.offsetHeight - innerHeight); }
+    addEventListener('scroll', function () { if (hold || innerWidth !== wide) return; $$('section').some(function (e) { var r = e.getBoundingClientRect(); if (r.height < 40 || r.bottom < innerHeight * .5) return false; spot = [e, -r.top / span(e)]; return true; }); }, { passive: true });
+    addEventListener('resize', function () {
+      if (innerWidth === wide) return; wide = innerWidth; if (!matchMedia('(pointer: coarse)').matches || !spot || document.documentElement.classList.contains('drawing')) return;
+      clearTimeout(hold); hold = setTimeout(function () { ScrollTrigger.refresh(); var e = spot[0]; scrollTo({ top: e.getBoundingClientRect().top + scrollY + (e.offsetHeight > innerHeight * 1.3 ? Math.min(1, spot[1]) * span(e) : 0), behavior: 'instant' }); hold = 0; }, 260);
+    });
+  })();
 })();
